@@ -5,6 +5,7 @@ from urllib.parse import urlparse
 import httpx
 
 class ReconciliationRequired(Exception): pass
+class ProviderTaskFailed(Exception): pass
 
 def capabilities(name):
     if name=="mock":
@@ -70,8 +71,10 @@ class VideoProvider:
                         if not url.startswith("/") or url.startswith("//"): raise ValueError("Unexpected Xing download path")
                         url="https://api-maas.teleai.com.cn/aipaas-file/lm"+url
                     return url
-                if status in ("failed","cancelled","expired","unknown"):
-                    raise ValueError("Provider task "+status)
+                if status in ("failed","cancelled","expired"):
+                    raise ProviderTaskFailed("Provider task "+status)
+                if status=="unknown":
+                    raise ReconciliationRequired("Remote task status unknown")
                 await asyncio.sleep(5)
         raise ReconciliationRequired("Polling timed out; known task retained")
     async def download(self,url,path:Path):

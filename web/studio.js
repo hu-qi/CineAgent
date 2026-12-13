@@ -13,6 +13,8 @@ function current(){return project?.versions[project.current-1]}
 function filmURL(v,download=false){return "/api/projects/"+project.id+"/film?token="+encodeURIComponent(token)+"&v="+v+(download?"&download=true":"")}
 function appendEvent(e){const row=node("li",e.type+" · "+e.detail);row.title=e.time;$("events").append(row);$("events").scrollTop=$("events").scrollHeight}
 function render(p,force=false){
+  const previous=project;
+  if(previous?.id===p.id&&(previous.events.at(-1)?.seq||0)>(p.events.at(-1)?.seq||0))return;
   project=p;const v=current();const running=statusBusy.includes(p.state);
   $("state").textContent=p.state;$("title").textContent=v?.film.title||"创作准备";
   $("events").replaceChildren();p.events.forEach(appendEvent);
@@ -33,9 +35,11 @@ function render(p,force=false){
   $("quality").textContent=v.quality?JSON.stringify(v.quality,null,2):"尚未审片；不会生成虚假 SQS 分数。";
   $("budget").textContent="累计 "+p.calls_used+" / "+p.max_calls+" 次；当前计划最多 "+v.plan.calls+" 次调用（命中缓存时减少）。费用待提供方确认。";
   $("generate").disabled=running||shareMode||!["AWAITING_APPROVAL","APPROVED"].includes(p.state);
+  $("resume").hidden=shareMode||!["RECONCILIATION_REQUIRED","CANCELLED"].includes(p.state);
+  $("cancel").hidden=shareMode||!["GENERATING","ASSEMBLING","EVALUATING"].includes(p.state);
   $("save").disabled=running||shareMode||p.state==="RECONCILIATION_REQUIRED";
   if($("revise"))$("revise").disabled=$("save").disabled;
-  if(!dirty||force){
+  if(force||!previous||previous.id!==p.id||previous.current!==p.current||statusBusy.includes(previous.state)!==running){
     $("shots").replaceChildren();$("timeline").replaceChildren();
     for(const s of v.film.shots){
       const clip=node("button",s.id+" / "+(s.end-s.start)+"s","clip");clip.style.flex=String(s.end-s.start);clip.onclick=()=>document.getElementById("shot-"+s.id).scrollIntoView({behavior:"smooth"});$("timeline").append(clip);
@@ -95,16 +99,38 @@ if($("revise"))$("revise").onclick=()=>{
   const ids=[...$("shots").children].filter(r=>r.querySelector("input").checked).map(r=>r.dataset.id);
   const note=$("note").value.trim();if(!ids.length||!note){error("请选择镜头并填写导演意见");return}if(dirty){error("请先保存分镜编辑");return}act("revise",{note,shot_ids:ids});
 };
-if($("share"))$("share").onclick=async()=>{const link=location.origin+"/homeecho#"+project.id+"."+token;try{await navigator.clipboard.writeText(link);$("error").textContent="已复制本地分享链接"}catch{prompt("复制本地分享链接",link)}};
+$("resume").onclick=async()=>{
+  if(busy||!confirm("继续原批准计划？已知远端任务仅查询与下载，未提交分段仍可能消耗额度。"))return;
+  await act("resume",{plan_hash:current().plan.hash,confirm:true});connect();
+};
+$("cancel").onclick=async()=>{
+  if(!confirm("停止本地处理？已经提交的远端任务可能仍会运行和计费。"))return;
+  try{const result=await api("/projects/"+project.id+"/cancel","POST");$("error").textContent=result.message}catch(e){error(e)}
+};
+if($("share"))$("share").onclick=async()=>{
+  try{
+    const result=await api("/projects/"+project.id+"/share","POST");
+    const link=location.origin+"/homeecho#"+project.id+"."+result.token;
+    try{await navigator.clipboard.writeText(link);$("error").textContent="已复制只读分享链接"}catch{prompt("复制本地分享链接",link)}
+  }catch(e){error(e)}
+};
 async function init(){
   try{
     const health=await api("/health");$("mode").textContent=health.runtime+" / "+health.provider.name+(health.provider.mock?" · MOCK":" · 真实模式");
     $("access").hidden=health.runtime==="demo"&&health.provider.mock;
     for(const s of await api("/skills")){const d=node("details");d.append(node("summary",s.name+" / "+s.version),node("p",s.description),node("pre",s.body));$("skills").append(d)}
     if(app==="homeecho"&&location.hash){
-      const [id,key]=location.hash.slice(1).split(".");token=key;shareMode=true;
+      const [id,key]=location.hash.slice(1).split(".");shareMode=true;
       $("create").hidden=true;$("restore").hidden=true;$("share").hidden=true;
-      render(await api("/projects/"+id),true);$("film").hidden=true;
+      document.querySelector(".behind").hidden=true;
+      const shared=await api("/postcards/"+encodeURIComponent(id)+"?token="+encodeURIComponent(key));
+      $("title").textContent=shared.title;$("state").textContent=shared.provider==="mock"?"MOCK":"POSTCARD";
+      $("recipient").textContent="致 · "+(shared.recipient||"重要的人");
+      $("message").textContent=shared.message;
+      $("sender").textContent="— "+shared.sender+"\n"+shared.hometown;
+      const url="/api/postcards/"+encodeURIComponent(id)+"/film?token="+encodeURIComponent(key);
+      $("screen").querySelector(".empty").hidden=true;$("player").hidden=false;$("player").src=url;
+      $("delivery").hidden=false;$("download").href=url+"&download=true";
     }
   }catch(e){error(e)}
 }
