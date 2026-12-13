@@ -30,3 +30,16 @@ jobs:
           path: |
             test-results/
             playwright-report/
+  framework-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      RUN_SDK_SMOKE: "1"
+      VIDEO_PROVIDER: mock
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install 'openjiuwen==0.1.22' pytest python-dotenv PyYAML
+      - run: python -m pytest -q tests/test_agent_sdk.py
