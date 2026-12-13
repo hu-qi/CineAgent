@@ -1,0 +1,13 @@
+services:
+  cineagent:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      AGENT_RUNTIME: demo
+      VIDEO_PROVIDER: mock
+      DATA_DIR: /app/data
+    volumes:
+      - cine-data:/app/data
+volumes:
+  cine-data:

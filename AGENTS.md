@@ -1,0 +1,3 @@
+# CineAgent development rules
+
+Read docs/acceptance.md before changes. Preserve two separate product entry points and shared contracts. Never claim mock video or demo planning is real AI. Verify upstream SDK API before use. Never give the business agent unrestricted shell or filesystem. No secrets in repository or logs. No paid calls without current plan approval and a budget check. Treat uncertain submission as reconciliation, never blind retry. Keep version history immutable. Run tests and record actual results. Prefer separate branches/worktrees for parallel agents. Update ADR and acceptance matrix for deviations.
