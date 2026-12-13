@@ -85,6 +85,12 @@ class OpenJiuwenRuntime(Runtime):
         if revision:
             system += " Revision: read targeted-revision first; keep all nonselected shots and all film-level fields exactly equal to the supplied previous Film IR. Do not alter shot IDs or timings. Modify only selected shot content."
         config=(ReActAgentConfig().configure_model_client(provider=os.getenv("LLM_PROVIDER","OpenAI"),api_key=os.environ["LLM_API_KEY"],api_base=os.environ["LLM_BASE_URL"],model_name=os.environ["LLM_MODEL"],verify_ssl=True).configure_prompt_template([{"role":"system","content":system}]).configure_max_iterations(8))
+        # SysOperation is required by native skill discovery. Do not expose its
+        # shell/code/filesystem tools to the model: use the scoped LocalFunctions.
+        from openjiuwen.core.sys_operation import SysOperationCard, OperationMode, LocalWorkConfig
+        sysop_card=SysOperationCard(mode=OperationMode.LOCAL,work_config=LocalWorkConfig())
+        Runner.resource_mgr.add_sys_operation(sysop_card)
+        config.sys_operation_id=sysop_card.id
         agent.configure(config)
         registered=await agent.register_skill(str(ROOT/"skills"))
         if registered is False:
